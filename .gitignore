@@ -1,0 +1,45 @@
+# Local reference repository
+/mlops_realtime_fraud_detector_airflow_monitoring/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+
+# Temporary files and builds
+.tmp/
+.cache/
+build/
+dist/
+
+# Local data and runtime outputs
+/data/raw/
+/data/processed/
+/artifacts/
+catboost_info/
+mlruns/
+mlartifacts/
+logs/
+*.log
+*.db
+*.sqlite*
+
+# goal
+task.md
+AGENTS.md
