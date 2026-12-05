@@ -43,3 +43,5 @@ logs/
 # goal
 task.md
 AGENTS.md
+/datasets/
+/runtime/
