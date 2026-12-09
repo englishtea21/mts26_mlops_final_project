@@ -1,0 +1,12 @@
+apiVersion: 1
+datasources:
+  - name: Traffic
+    uid: traffic
+    type: postgres
+    url: postgres:5432
+    user: dashboard
+    jsonData: {database: gateway, sslmode: disable, postgresVersion: 1600}
+  - name: Prometheus
+    uid: metrics
+    type: prometheus
+    url: http://prometheus:9090

@@ -1,0 +1,100 @@
+{
+  "title": "VPN gateway",
+  "uid": "gateway",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "title": "Session quality",
+      "id": 1,
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "uid": "traffic",
+        "type": "postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(bucket,'MM-DD HH24:MI') AS hour, block_rate, fpr, recall FROM hourly WHERE $__timeFilter(bucket) ORDER BY bucket"
+        }
+      ]
+    },
+    {
+      "title": "Sessions per hour",
+      "id": 2,
+      "type": "barchart",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "uid": "traffic",
+        "type": "postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(bucket,'MM-DD HH24:MI') AS hour, requests FROM hourly WHERE $__timeFilter(bucket) ORDER BY bucket"
+        }
+      ]
+    },
+    {
+      "title": "Decisions per second",
+      "id": 3,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "uid": "metrics",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (decision) (rate(session_decisions_total[1m]))"
+        }
+      ]
+    },
+    {
+      "title": "Inference latency p95 (seconds)",
+      "id": 4,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "uid": "metrics",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,rate(inference_seconds_bucket[1m]))"
+        }
+      ]
+    }
+  ]
+}
