@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!core/
+!core/*.py
+!tests/
+!tests/*.py
+!dataset.py
+!service.py
+!train.py
+!ui.py
