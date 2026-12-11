@@ -1,0 +1,70 @@
+# VPN session review
+
+## Business value
+
+A network operator with a no-VPN policy can replay labeled connections, estimate how often the policy misses VPN traffic and measure how many legitimate sessions would be disrupted. Each decision applies to one recorded flow. The demo never captures packets or changes routing.
+
+## Run locally
+
+Install Docker Compose v2 or later. Training uses only local data. Place the embeddings Parquet file from [SFR-M v1, Marcelo Fernandes](https://data.mendeley.com/datasets/wc48j3hn7w/1) in the project as
+`datasets/SFR-M_embeddings_iscx-vpn-nonvpn_nB-64_b-2_M-4.parquet`.
+SHA-256 is `4bb5b0fa8327d18927c2cde79cc621fa5a4a9754e73d938aefaaccd1a3f5c3c4`.
+The separate token file is optional. Keep the dataset local.
+
+```sh
+docker compose up
+```
+
+First launch downloads images and binary Python packages, trains CatBoost if the model bundle is absent and runs the test suite. Follow progress with `docker compose logs -f setup`. Dependencies and service state live under `runtime/`, model and replay arrays under `artifacts/`. Keep the entire bundle together. Use `docker compose down` to stop the demo. PostgreSQL trusts clients on the private Compose network. Use only on a trusted local machine.
+
+1. Open [Streamlit](http://localhost:8501) and replay a batch. Filter recent decisions or inspect one held-out row by index.
+2. Inspect [Swagger](http://localhost:8000/docs). POST /predict?index=0 returns a request ID. Poll GET /predictions/{id} for the score and decision.
+3. Open [Grafana](http://localhost:3000) for inference latency and decision rates. Allow one five-minute Airflow cycle after replay for the hourly charts.
+4. Run `python3 smoke.py` from the project root to submit 50 more sessions and validate persisted results.
+
+## Verification and monitoring
+
+Run `docker compose exec worker python -m unittest` to repeat the tests. The worker logs each persisted decision, request ID, model version, score and threshold to `artifacts/decisions.log` with three rotated backups. Use `docker compose logs -f worker` to follow live traffic.
+
+The Grafana dashboard shows decision throughput, inference p95 latency and hourly quality. False positive rate is the share of ordinary sessions blocked. Recall is the share of VPN sessions blocked. Missing classes leave the corresponding rate undefined.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Dataset --> Training --> CatBoost
+    Streamlit --> FastAPI --> Kafka --> Worker
+    CatBoost --> Worker
+    Worker --> PostgreSQL --> FastAPI
+    Airflow -->|Refresh hourly view| PostgreSQL
+    Worker --> Prometheus --> Grafana
+    PostgreSQL --> Grafana
+```
+
+The API queues session references. The worker scores the recorded embedding, attaches the reference label for evaluation after inference and commits its Kafka offset after the database transaction. A unique request ID prevents duplicate rows on redelivery. Airflow refreshes a materialized view every five minutes. Replay metrics reflect the selected sessions and count repeated checks.
+
+## Model and limitations
+
+Training samples 8% of each capture with seed 42, removes duplicate feature vectors and splits by PCAP with five stratified group folds (three training, one validation, one test). Only the first 128 embedding coordinates enter CatBoost. Filename, application and VPN metadata are excluded. Validation selects the threshold maximizing recall minus false positive rate. Scores at or above the threshold produce BLOCK.
+
+Local run on 60,296 training, 19,048 validation and 19,049 test records:
+
+| Threshold | ROC AUC | Recall | False positive rate | False blocks | Missed VPN |
+|---|---|---|---|---|---|
+| 0.11892 | 0.8435 | 92.76% | 34.35% | 5,182 | 287 |
+
+The high false positive rate makes automatic enforcement unsuitable for production. These exploratory figures depend on the capture split. Earlier tuning used a different split of the same corpus. A prospective evaluation on new networks is required before deployment.
+
+The Dockerfile is an optional standalone image recipe for the Python services. Compose uses the same base image with a project-local dependency cache to avoid external build caches.
+
+## Hot model updates
+
+Trigger the manual Airflow DAG while the stack is running:
+
+```sh
+docker compose exec airflow airflow dags trigger retrain_catboost
+```
+
+Replay traffic in Streamlit during training. Check the sidebar or GET /model for the published version. The worker checks the pointer before each session. GET /predictions records the actual version and threshold used for each decision. Rows created before version tracking retain a null threshold.
+
+The DAG reuses the local dataset and the fixed PCAP split. With unchanged inputs, deterministic retraining can produce identical predictions. Candidates remain under `artifacts/versions/`. The publisher compares both models on the same validation rows and atomically replaces `artifacts/latest.txt` only if ROC AUC does not decrease and the replay set is unchanged. An unreadable candidate leaves the running detector in memory. Retraining is manual because this demo has no incoming training data.
