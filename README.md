@@ -6,16 +6,23 @@ A network operator with a no-VPN policy can replay labeled connections, estimate
 
 ## Run locally
 
-Install Docker Compose v2 or later. Training uses only local data. Place the embeddings Parquet file from [SFR-M v1, Marcelo Fernandes](https://data.mendeley.com/datasets/wc48j3hn7w/1) in the project as
-`datasets/SFR-M_embeddings_iscx-vpn-nonvpn_nB-64_b-2_M-4.parquet`.
-SHA-256 is `4bb5b0fa8327d18927c2cde79cc621fa5a4a9754e73d938aefaaccd1a3f5c3c4`.
-The separate token file is optional. Keep the dataset local.
+After cloning, install Python 3.9+ and Docker Compose v2 or later. Run the dataset script from the repository root **before the first Compose startup**. It uses only the Python standard library.
 
 ```sh
+python3 download_datasets.py
 docker compose up
 ```
 
-First launch downloads images and binary Python packages, trains CatBoost if the model bundle is absent and runs the test suite. Follow progress with `docker compose logs -f setup`. Dependencies and service state live under `runtime/`, model and replay arrays under `artifacts/`. Keep the entire bundle together. Use `docker compose down` to stop the demo. PostgreSQL trusts clients on the private Compose network. Use only on a trusted local machine.
+The script downloads both b=2 Parquet files from [SFR-M v1, Marcelo Fernandes](https://data.mendeley.com/datasets/wc48j3hn7w/1) into `datasets/` (2.62 GB total). It verifies SHA-256, skips valid files and stops on a checksum mismatch without overwriting an existing file. Training uses the embeddings only. The token file is included for reproducibility.
+
+If automatic download fails, place the following files in `datasets/` manually and rerun the script to verify them.
+
+- `SFR-M_embeddings_iscx-vpn-nonvpn_nB-64_b-2_M-4.parquet`
+- `SFR-M_flow-tokens_iscx-vpn-nonvpn_nB-64_b-2_M-4.parquet`
+
+No pretrained weights are required. On startup, Compose installs missing dependencies and runs `python train.py --ensure`. This loads the current model, checks the replay files and performs a trial prediction. If weights are missing, damaged or referenced by a broken version pointer, setup trains the default CatBoost model on the local embeddings and activates it as `initial`. A valid model is reused. The API and worker start only after setup and tests pass.
+
+After initial setup, use `docker compose up` directly. Follow progress with `docker compose logs -f setup`. Dependencies and service state live under `runtime/`, model and replay arrays under `artifacts/`. Keep the entire bundle together. Use `docker compose down` to stop the demo. PostgreSQL trusts clients on the private Compose network. Use only on a trusted local machine.
 
 1. Open [Streamlit](http://localhost:8501) and replay a batch. Filter recent decisions or inspect one held-out row by index.
 2. Inspect [Swagger](http://localhost:8000/docs). POST /predict?index=0 returns a request ID. Poll GET /predictions/{id} for the score and decision.
