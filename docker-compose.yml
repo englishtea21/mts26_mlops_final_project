@@ -42,7 +42,7 @@ services:
           pip install --disable-pip-version-check --only-binary=:all: --upgrade -t /runtime/packages -r requirements.txt
           sha256sum requirements.txt > /runtime/requirements.sha
         fi
-        if ! test -s artifacts/metrics.json; then python train.py; fi
+        python train.py --ensure
         python -m unittest
         python -c 'from core.model import Detector; print(Detector().predict(0))'
   postgres:

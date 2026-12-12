@@ -1,3 +1,4 @@
+import argparse
 import json
 import fcntl
 from uuid import uuid4
@@ -5,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow.parquet as pq
-from catboost import CatBoostClassifier
+from catboost import CatBoostClassifier, CatBoostError
 from sklearn.metrics import confusion_matrix, roc_curve, roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold
 
@@ -68,7 +69,20 @@ def publish(model, stats, x_val, y_val, sessions, labels, root=OUT):
         return True
 
 
-def main():
+def ensure_model():
+    try:
+        active = Detector(OUT)
+        labels = np.load(OUT / "labels.npy", mmap_mode="r")
+        if labels.shape != (len(active.sessions),):
+            raise ValueError("Incompatible replay labels")
+    except (OSError, ValueError, TypeError, KeyError, IndexError, EOFError, CatBoostError) as error:
+        print(f"Training default model: {error}", flush=True)
+        main(bootstrap=True)
+    else:
+        print(f"Reusing model {active.version}")
+
+
+def main(bootstrap=False):
     OUT.mkdir(exist_ok=True)
     x, y, groups = load()
     train, val, test = split(x, y, groups)
@@ -86,14 +100,26 @@ def main():
                  missed=int(fn), recall=float(tp/(tp+fn)), fpr=float(fp/(fp+tn)),
                  block_rate=float((tp+fp)/len(test)), features=FEATURES)
     print({k:v for k,v in stats.items() if k != 'features'})
-    if (OUT / "metrics.json").exists():
+    if not bootstrap and (OUT / "metrics.json").exists():
         publish(model, stats, x[val], y[val], x[test], y[test])
         return
-    model.save_model(str(OUT/'model.cbm'))
-    np.save(OUT/'sessions.npy', x[test])
-    np.save(OUT/'labels.npy', y[test])
-    (OUT/'metrics.json').write_text(json.dumps(stats, indent=2))
+    staging = OUT / f".bootstrap-{uuid4().hex}"
+    staging.mkdir()
+    model.save_model(str(staging / "model.cbm"))
+    np.save(staging / "sessions.npy", x[test])
+    np.save(staging / "labels.npy", y[test])
+    (staging / "metrics.json").write_text(json.dumps(stats, indent=2))
+    Detector(staging)
+    (staging / "latest.txt").write_text("initial\n")
+    for name in ("sessions.npy", "labels.npy", "model.cbm", "metrics.json", "latest.txt"):
+        (staging / name).replace(OUT / name)
+    staging.rmdir()
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ensure", action="store_true", help="Train only if no usable model exists")
+    if parser.parse_args().ensure:
+        ensure_model()
+    else:
+        main()
