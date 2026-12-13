@@ -9,7 +9,7 @@ with DAG("retrain_catboost", schedule=None, catchup=False, max_active_runs=1,
     BashOperator(
         task_id="train_and_publish",
         cwd="/app",
-        bash_command="python -S train.py",
+        bash_command="/runtime/venv/bin/python train.py",
         append_env=True,
-        env={"PYTHONPATH": "/runtime/packages", "MPLCONFIGDIR": "/tmp/matplotlib"},
+        env={"MPLCONFIGDIR": "/tmp/matplotlib"},
     )

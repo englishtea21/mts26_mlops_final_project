@@ -4,17 +4,20 @@ x-db: &db
   PGUSER: postgres
 
 x-python: &python
-  image: python:3.12-slim-bookworm
+  image: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
   working_dir: /app
   environment:
     <<: *db
-    PYTHONPATH: /runtime/packages
+    UV_PROJECT_ENVIRONMENT: /runtime/venv
+    UV_CACHE_DIR: /runtime/cache
+    UV_PYTHON_DOWNLOADS: never
+    UV_LINK_MODE: copy
     PYTHONDONTWRITEBYTECODE: "1"
     HOME: /runtime
     TMPDIR: /tmp
     STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
   volumes:
-    - ./runtime/python:/runtime
+    - ./runtime/uv:/runtime
     - ./runtime/tmp:/tmp
     - ./core:/app/core:ro
     - ./tests:/app/tests:ro
@@ -22,7 +25,8 @@ x-python: &python
     - ./ui.py:/app/ui.py:ro
     - ./train.py:/app/train.py:ro
     - ./dataset.py:/app/dataset.py:ro
-    - ./requirements.txt:/app/requirements.txt:ro
+    - ./pyproject.toml:/app/pyproject.toml:ro
+    - ./uv.lock:/app/uv.lock:ro
     - ./datasets:/app/datasets:ro
     - ./artifacts:/app/artifacts
 
@@ -38,13 +42,9 @@ services:
       - sh
       - -ec
       - |
-        if ! sha256sum -c /runtime/requirements.sha; then
-          pip install --disable-pip-version-check --only-binary=:all: --upgrade -t /runtime/packages -r requirements.txt
-          sha256sum requirements.txt > /runtime/requirements.sha
-        fi
-        python train.py --ensure
-        python -m unittest
-        python -c 'from core.model import Detector; print(Detector().predict(0))'
+        uv sync --frozen --no-build
+        uv run --no-sync python train.py --ensure
+        uv run --no-sync python -m unittest
   postgres:
     image: postgres:16-bookworm
     environment:
@@ -83,21 +83,22 @@ services:
   api:
     <<: *python
     depends_on: *ready
-    command: python -m uvicorn service:app --host 0.0.0.0
+    command: uv run --no-sync python -m uvicorn service:app --host 0.0.0.0
     ports: ["127.0.0.1:8000:8000"]
   worker:
     <<: *python
     depends_on: *ready
-    command: python service.py
+    command: uv run --no-sync python service.py
     restart: on-failure
   ui:
     <<: *python
     depends_on: [api, worker]
-    command: python -m streamlit run ui.py --server.headless true --server.address 0.0.0.0
+    command: uv run --no-sync python -m streamlit run ui.py --server.headless true --server.address 0.0.0.0
     ports: ["127.0.0.1:8501:8501"]
   airflow:
     image: apache/airflow:2.10.5-python3.12
     depends_on:
+      setup: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
     environment:
       <<: *db
@@ -111,7 +112,7 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - ./dags:/dags:ro
-      - ./runtime/python:/runtime:ro
+      - ./runtime/uv:/runtime:ro
       - ./datasets:/app/datasets:ro
       - ./artifacts:/app/artifacts
       - ./train.py:/app/train.py:ro

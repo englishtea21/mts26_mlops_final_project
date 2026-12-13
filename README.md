@@ -6,10 +6,10 @@ A network operator with a no-VPN policy can replay labeled connections, estimate
 
 ## Run locally
 
-After cloning, install Python 3.9+ and Docker Compose v2 or later. Run the dataset script from the repository root **before the first Compose startup**. It uses only the Python standard library.
+After cloning, install uv, Python 3.12 and Docker Compose v2 or later. Run the dataset script from the repository root **before the first Compose startup**. It uses only the Python standard library.
 
 ```sh
-python3 download_datasets.py
+uv run --no-project --python 3.12 download_datasets.py
 docker compose up
 ```
 
@@ -20,18 +20,29 @@ If automatic download fails, place the following files in `datasets/` manually a
 - `SFR-M_embeddings_iscx-vpn-nonvpn_nB-64_b-2_M-4.parquet`
 - `SFR-M_flow-tokens_iscx-vpn-nonvpn_nB-64_b-2_M-4.parquet`
 
-No pretrained weights are required. On startup, Compose installs missing dependencies and runs `python train.py --ensure`. This loads the current model, checks the replay files and performs a trial prediction. If weights are missing, damaged or referenced by a broken version pointer, setup trains the default CatBoost model on the local embeddings and activates it as `initial`. A valid model is reused. The API and worker start only after setup and tests pass.
+No pretrained weights are required. On startup, Compose runs `uv sync --frozen --no-build` followed by `uv run --no-sync python train.py --ensure`. This loads the current model, checks the replay files and performs a trial prediction. If weights are missing, damaged or referenced by a broken version pointer, setup trains the default CatBoost model on the local embeddings and activates it as `initial`. A valid model is reused. The API and worker start only after setup and tests pass.
 
 After initial setup, use `docker compose up` directly. Follow progress with `docker compose logs -f setup`. Dependencies and service state live under `runtime/`, model and replay arrays under `artifacts/`. Keep the entire bundle together. Use `docker compose down` to stop the demo. PostgreSQL trusts clients on the private Compose network. Use only on a trusted local machine.
 
 1. Open [Streamlit](http://localhost:8501) and replay a batch. Filter recent decisions or inspect one held-out row by index.
 2. Inspect [Swagger](http://localhost:8000/docs). POST /predict?index=0 returns a request ID. Poll GET /predictions/{id} for the score and decision.
 3. Open [Grafana](http://localhost:3000) for inference latency and decision rates. Allow one five-minute Airflow cycle after replay for the hourly charts.
-4. Run `python3 smoke.py` from the project root to submit 50 more sessions and validate persisted results.
+4. Run `uv run --no-project --python 3.12 smoke.py` from the project root to submit 50 more sessions and validate persisted results.
+
+## Python environment
+
+The application uses Python 3.12. Declare dependencies in `pyproject.toml` and commit `uv.lock` after updating them with `uv add` or `uv remove`. For local development:
+
+```sh
+uv sync --locked
+uv run --locked python -m unittest
+```
+
+Compose shares a separate Linux environment under `runtime/uv/venv` across the API, worker and UI. The Airflow scheduler uses its upstream image and launches training with the same uv-managed interpreter as the worker. The download and smoke scripts use only the standard library so they run without installing the ML stack on the host.
 
 ## Verification and monitoring
 
-Run `docker compose exec worker python -m unittest` to repeat the tests. The worker logs each persisted decision, request ID, model version, score and threshold to `artifacts/decisions.log` with three rotated backups. Use `docker compose logs -f worker` to follow live traffic.
+Run `docker compose exec worker uv run --no-sync python -m unittest` to repeat the tests. The worker logs each persisted decision, request ID, model version, score and threshold to `artifacts/decisions.log` with three rotated backups. Use `docker compose logs -f worker` to follow live traffic.
 
 The Grafana dashboard shows decision throughput, inference p95 latency and hourly quality. False positive rate is the share of ordinary sessions blocked. Recall is the share of VPN sessions blocked. Missing classes leave the corresponding rate undefined.
 
