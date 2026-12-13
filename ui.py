@@ -1,14 +1,17 @@
+from os import environ as env
 import pandas as pd
 import requests
 import streamlit as st
 
-API = "http://api:8000"
+API = f"http://api:{env['API_PORT']}"
+REFRESH = int(env["UI_REFRESH_SECONDS"])
+LIMIT = int(env["BATCH_LIMIT"])
 
 
 def request(path, **params):
     try:
         response = requests.request("POST" if params else "GET", API + path,
-                                    params=params, timeout=45)
+                                    params=params, timeout=int(env["UI_TIMEOUT_SECONDS"]))
         response.raise_for_status()
         return response.json()
     except requests.RequestException as exc:
@@ -26,12 +29,12 @@ with left:
     if st.button("Check session", type="primary"):
         st.session_state.last = request("/predict", index=idx)["id"]
 with right:
-    count = st.slider("Batch size", 1, 500, 50)
+    count = st.number_input("Batch size", 1, LIMIT, min(50, LIMIT))
     if st.button("Replay sample"):
         st.success(f'Queued {len(request("/simulate", count=count))} sessions')
-st.sidebar.link_button("OpenAPI", "http://localhost:8000/docs")
-st.sidebar.link_button("Grafana", "http://localhost:3000")
-@st.fragment(run_every=5)
+st.sidebar.link_button("OpenAPI", f"http://localhost:{env['API_PORT']}/docs")
+st.sidebar.link_button("Grafana", f"http://localhost:{env['GRAFANA_PORT']}")
+@st.fragment(run_every=REFRESH)
 def active_model():
     active = request("/model")
     st.caption("Model " + active["version"])
@@ -44,7 +47,7 @@ with st.sidebar:
 
 
 
-@st.fragment(run_every=5)
+@st.fragment(run_every=REFRESH)
 def results():
     if "last" in st.session_state:
         result = request("/predictions/" + st.session_state.last)
@@ -57,7 +60,7 @@ def results():
         else:
             choice = st.multiselect("Decisions", ["ALLOW", "BLOCK"], ["ALLOW", "BLOCK"])
             df = df[df.decision.isin(choice)]
-            st.caption("Latest 500 results · VPN scores grouped by tenth")
+            st.caption(f"Latest {env['HISTORY_LIMIT']} results · VPN scores grouped by tenth")
             st.bar_chart(df.score.round(1).value_counts().sort_index())
             st.dataframe(df, hide_index=True)
     with trends:

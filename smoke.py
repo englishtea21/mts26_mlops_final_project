@@ -1,4 +1,5 @@
 """Exercise the running local stack with real held-out sessions."""
+from os import environ as env
 import json
 import time
 from urllib.request import urlopen, Request
@@ -9,11 +10,12 @@ def get(url, method="GET"):
         return response.read()
 
 
-base = "http://127.0.0.1:8000"
+base = f"http://127.0.0.1:{env['API_PORT']}"
+count = min(50, int(env["BATCH_LIMIT"]), int(env["HISTORY_LIMIT"]))
 
-events = json.loads(get(base + "/simulate?count=50", "POST"))
+events = json.loads(get(base + f"/simulate?count={count}", "POST"))
 ids = {event["id"] for event in events}
-assert len(ids) == 50
+assert len(ids) == count
 for _ in range(60):
     results = [row for row in json.loads(get(base + "/predictions")) if row["id"] in ids]
     if len(results) == len(ids):
@@ -22,6 +24,6 @@ for _ in range(60):
 assert {row["id"] for row in results} == ids
 for row in results:
     assert (row["decision"] == "BLOCK") == (row["score"] >= row["threshold"])
-assert get("http://127.0.0.1:8501/_stcore/health") == b"ok"
-assert json.loads(get("http://127.0.0.1:3000/api/health"))["database"] == "ok"
-print("Verified 50 replay decisions, Streamlit health and Grafana database.")
+assert get(f"http://127.0.0.1:{env['UI_PORT']}/_stcore/health") == b"ok"
+assert json.loads(get(f"http://127.0.0.1:{env['GRAFANA_PORT']}/api/health"))["database"] == "ok"
+print(f"Verified {count} replay decisions, Streamlit health and Grafana database.")

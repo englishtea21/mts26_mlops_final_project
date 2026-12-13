@@ -9,6 +9,7 @@ A network operator with a no-VPN policy can replay labeled connections, estimate
 After cloning, install uv, Python 3.12 and Docker Compose v2 or later. Run the dataset script from the repository root **before the first Compose startup**. It uses only the Python standard library.
 
 ```sh
+cp .env.example .env
 uv run --no-project --python 3.12 download_datasets.py
 docker compose up
 ```
@@ -24,10 +25,27 @@ No pretrained weights are required. On startup, Compose runs `uv sync --frozen -
 
 After initial setup, use `docker compose up` directly. Follow progress with `docker compose logs -f setup`. Dependencies and service state live under `runtime/`, model and replay arrays under `artifacts/`. Keep the entire bundle together. Use `docker compose down` to stop the demo. PostgreSQL trusts clients on the private Compose network. Use only on a trusted local machine.
 
+## Configuration
+
+Copy `.env.example` only once. Edit `.env` in the project root, then run `docker compose up -d` to apply changes. Compose uses each published port both inside the container and on the host. Only the three loopback addresses below are published. The links show defaults.
+
+| Setting | Controls |
+|---|---|
+| `API_PORT`, `UI_PORT`, `GRAFANA_PORT` | Browser URLs, UI links and smoke checks |
+| `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER` | Database, health checks, ETL and dashboard connection |
+| `KAFKA_PORT`, `KAFKA_CONTROLLER_PORT`, `KAFKA_TOPIC`, `KAFKA_GROUP` | Broker, controller and replay stream |
+| `PROMETHEUS_PORT`, `WORKER_METRICS_PORT`, `SCRAPE_INTERVAL` | Private metrics endpoints and scrape frequency |
+| `AIRFLOW_HEALTH_PORT`, `AIRFLOW_LOG_PORT`, `QUALITY_CRON` | Scheduler health, task logs and ETL schedule |
+| `MODEL_*`, `EARLY_STOPPING_ROUNDS` | Next training run, including manual retraining |
+
+Use distinct published ports and separate Kafka listener ports. Set database and user names before initializing PostgreSQL. Changing these variables does not rename existing databases or roles. Keep the limits, timeouts and refresh intervals positive.
+
+## Demo
+
 1. Open [Streamlit](http://localhost:8501) and replay a batch. Filter recent decisions or inspect one held-out row by index.
 2. Inspect [Swagger](http://localhost:8000/docs). POST /predict?index=0 returns a request ID. Poll GET /predictions/{id} for the score and decision.
 3. Open [Grafana](http://localhost:3000) for inference latency and decision rates. Allow one five-minute Airflow cycle after replay for the hourly charts.
-4. Run `uv run --no-project --python 3.12 smoke.py` from the project root to submit 50 more sessions and validate persisted results.
+4. Run `uv run --no-project --env-file .env --python 3.12 smoke.py` from the project root to submit up to 50 more sessions and validate persisted results.
 
 ## Python environment
 
@@ -35,7 +53,7 @@ The application uses Python 3.12. Declare dependencies in `pyproject.toml` and c
 
 ```sh
 uv sync --locked
-uv run --locked python -m unittest
+uv run --locked --env-file .env python -m unittest
 ```
 
 Compose shares a separate Linux environment under `runtime/uv/venv` across the API, worker and UI. The Airflow scheduler uses its upstream image and launches training with the same uv-managed interpreter as the worker. The download and smoke scripts use only the standard library so they run without installing the ML stack on the host.

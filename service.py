@@ -1,3 +1,4 @@
+from os import environ as env
 import json
 import logging
 import random
@@ -17,14 +18,15 @@ from core.model import Detector
 
 app = FastAPI(title="VPN session replay")
 app.mount("/metrics", make_asgi_app())
-TOPIC = "sessions"
+TOPIC = env["KAFKA_TOPIC"]
+BATCH_LIMIT = int(env["BATCH_LIMIT"])
 decisions = Counter("session_decisions", "Replay results", ["decision"])
 latency = Histogram("inference_seconds", "Model inference time")
 
 
 @lru_cache
 def producer():
-    return KafkaProducer(bootstrap_servers="kafka:9092", acks="all")
+    return KafkaProducer(bootstrap_servers=f"kafka:{env['KAFKA_PORT']}", acks="all")
 
 
 model_lock = Lock()
@@ -44,12 +46,12 @@ def predict(index: int = Query(ge=0)):
     if index >= model()["test"]:
         raise HTTPException(422, "Unknown session")
     event = dict(id=str(uuid4()), session=index)
-    producer().send(TOPIC, json.dumps(event).encode()).get(timeout=10)
+    producer().send(TOPIC, json.dumps(event).encode()).get(timeout=int(env["KAFKA_TIMEOUT_SECONDS"]))
     return event
 
 
 @app.post("/simulate", status_code=202)
-def simulate(count: int = Query(20, ge=1, le=500)):
+def simulate(count: int = Query(min(20, BATCH_LIMIT), ge=1, le=BATCH_LIMIT)):
     return [predict(i) for i in random.sample(range(model()["test"]), count)]
 
 
@@ -62,7 +64,7 @@ def query(sql, args=()):
 
 @app.get("/predictions")
 def history():
-    return query("SELECT * FROM predictions ORDER BY created DESC LIMIT 500")
+    return query("SELECT * FROM predictions ORDER BY created DESC LIMIT %s", (int(env["HISTORY_LIMIT"]),))
 
 
 @app.get("/predictions/{event_id}")
@@ -73,7 +75,7 @@ def result(event_id: UUID):
 
 @app.get("/analytics")
 def analytics():
-    return query("SELECT * FROM hourly ORDER BY bucket DESC LIMIT 168")
+    return query("SELECT * FROM hourly ORDER BY bucket DESC LIMIT %s", (int(env["ANALYTICS_HOURS"]),))
 
 
 if __name__ == "__main__":
@@ -81,7 +83,8 @@ if __name__ == "__main__":
     audit = logging.getLogger("gateway")
     audit.setLevel(logging.INFO)
     audit.propagate = False
-    log = RotatingFileHandler("artifacts/decisions.log", maxBytes=5_000_000, backupCount=3)
+    log = RotatingFileHandler("artifacts/decisions.log", maxBytes=int(env["LOG_MAX_BYTES"]),
+                              backupCount=int(env["LOG_BACKUPS"]))
     log.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     audit.addHandler(log)
     audit.addHandler(logging.StreamHandler())
@@ -90,8 +93,8 @@ if __name__ == "__main__":
              ADD COLUMN IF NOT EXISTS model_version text NOT NULL DEFAULT 'initial',
              ADD COLUMN IF NOT EXISTS threshold double precision""")
     labels = np.load("artifacts/labels.npy")
-    start_http_server(9100)
-    consumer = KafkaConsumer(TOPIC, bootstrap_servers="kafka:9092", group_id="detector",
+    start_http_server(int(env["WORKER_METRICS_PORT"]))
+    consumer = KafkaConsumer(TOPIC, bootstrap_servers=f"kafka:{env['KAFKA_PORT']}", group_id=env["KAFKA_GROUP"],
                              enable_auto_commit=False, auto_offset_reset="earliest",
                              max_poll_records=1)
     for message in consumer:

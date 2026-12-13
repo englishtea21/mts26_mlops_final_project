@@ -3,10 +3,10 @@ datasources:
   - name: Traffic
     uid: traffic
     type: postgres
-    url: postgres:5432
+    url: postgres:$POSTGRES_PORT
     user: dashboard
-    jsonData: {database: gateway, sslmode: disable, postgresVersion: 1600}
+    jsonData: {database: $POSTGRES_DB, sslmode: disable, postgresVersion: 1600}
   - name: Prometheus
     uid: metrics
     type: prometheus
-    url: http://prometheus:9090
+    url: http://prometheus:$PROMETHEUS_PORT

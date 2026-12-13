@@ -1,3 +1,4 @@
+from os import environ as env
 import argparse
 import json
 import fcntl
@@ -87,9 +88,10 @@ def main(bootstrap=False):
     x, y, groups = load()
     train, val, test = split(x, y, groups)
     print([np.bincount(y[i]) for i in (train, val, test)])
-    model = CatBoostClassifier(iterations=160, depth=6, random_seed=42,
-                               thread_count=4, allow_writing_files=False, verbose=40)
-    model.fit(x[train], y[train], eval_set=(x[val], y[val]), early_stopping_rounds=25)
+    model = CatBoostClassifier(iterations=int(env["MODEL_ITERATIONS"]),
+                               depth=int(env["MODEL_DEPTH"]), random_seed=int(env["MODEL_SEED"]),
+                               thread_count=int(env["MODEL_THREADS"]), allow_writing_files=False, verbose=40)
+    model.fit(x[train], y[train], eval_set=(x[val], y[val]), early_stopping_rounds=int(env["EARLY_STOPPING_ROUNDS"]))
     fpr, recall, thresholds = roc_curve(y[val], model.predict_proba(x[val])[:, 1])
     threshold = float(thresholds[np.argmax(recall - fpr)])
     assert 0 <= threshold <= 1

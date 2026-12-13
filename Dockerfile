@@ -6,4 +6,4 @@ RUN uv sync --frozen --no-build --no-cache
 COPY core core
 COPY tests tests
 COPY dataset.py service.py train.py ui.py ./
-CMD ["uv", "run", "--no-sync", "python", "-m", "uvicorn", "service:app", "--host", "0.0.0.0"]
+CMD ["sh", "-ec", "exec uv run --no-sync python -m uvicorn service:app --host 0.0.0.0 --port \"$API_PORT\""]

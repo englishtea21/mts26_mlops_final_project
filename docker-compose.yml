@@ -1,13 +1,36 @@
 x-db: &db
   PGHOST: postgres
-  PGDATABASE: gateway
-  PGUSER: postgres
+  PGDATABASE: ${POSTGRES_DB}
+  PGPORT: "${POSTGRES_PORT}"
+  PGUSER: ${POSTGRES_USER}
+
+x-training: &training
+  MODEL_ITERATIONS: "${MODEL_ITERATIONS}"
+  MODEL_DEPTH: "${MODEL_DEPTH}"
+  MODEL_THREADS: "${MODEL_THREADS}"
+  MODEL_SEED: "${MODEL_SEED}"
+  EARLY_STOPPING_ROUNDS: "${EARLY_STOPPING_ROUNDS}"
 
 x-python: &python
   image: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
   working_dir: /app
   environment:
-    <<: *db
+    <<: [*db, *training]
+    API_PORT: "${API_PORT}"
+    UI_PORT: "${UI_PORT}"
+    GRAFANA_PORT: "${GRAFANA_PORT}"
+    WORKER_METRICS_PORT: "${WORKER_METRICS_PORT}"
+    KAFKA_TOPIC: "${KAFKA_TOPIC}"
+    KAFKA_GROUP: "${KAFKA_GROUP}"
+    KAFKA_TIMEOUT_SECONDS: "${KAFKA_TIMEOUT_SECONDS}"
+    BATCH_LIMIT: "${BATCH_LIMIT}"
+    HISTORY_LIMIT: "${HISTORY_LIMIT}"
+    ANALYTICS_HOURS: "${ANALYTICS_HOURS}"
+    UI_REFRESH_SECONDS: "${UI_REFRESH_SECONDS}"
+    UI_TIMEOUT_SECONDS: "${UI_TIMEOUT_SECONDS}"
+    LOG_MAX_BYTES: "${LOG_MAX_BYTES}"
+    LOG_BACKUPS: "${LOG_BACKUPS}"
+    KAFKA_PORT: "${KAFKA_PORT}"
     UV_PROJECT_ENVIRONMENT: /runtime/venv
     UV_CACHE_DIR: /runtime/cache
     UV_PYTHON_DOWNLOADS: never
@@ -48,7 +71,9 @@ services:
   postgres:
     image: postgres:16-bookworm
     environment:
-      POSTGRES_DB: gateway
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      PGPORT: "${POSTGRES_PORT}"
       POSTGRES_HOST_AUTH_METHOD: trust
       PGDATA: /var/lib/postgresql/data/db
     volumes:
@@ -56,7 +81,7 @@ services:
       - ./schema.sql:/docker-entrypoint-initdb.d/01.sql:ro
       - ./runtime/pg-tmp:/tmp
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "gateway"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}", "-p", "${POSTGRES_PORT}"]
       interval: 5s
       retries: 30
   kafka:
@@ -64,27 +89,27 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:${KAFKA_CONTROLLER_PORT}
+      KAFKA_LISTENERS: PLAINTEXT://:${KAFKA_PORT},CONTROLLER://:${KAFKA_CONTROLLER_PORT}
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:${KAFKA_PORT}
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_LOG_DIRS: /tmp/kraft
-      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      KAFKA_HEAP_OPTS: "${KAFKA_HEAP}"
     volumes:
       - ./runtime/kafka:/tmp
     healthcheck:
-      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:${KAFKA_PORT}", "--list"]
       interval: 15s
       timeout: 10s
       retries: 15
   api:
     <<: *python
     depends_on: *ready
-    command: uv run --no-sync python -m uvicorn service:app --host 0.0.0.0
-    ports: ["127.0.0.1:8000:8000"]
+    command: uv run --no-sync python -m uvicorn service:app --host 0.0.0.0 --port ${API_PORT}
+    ports: ["127.0.0.1:${API_PORT}:${API_PORT}"]
   worker:
     <<: *python
     depends_on: *ready
@@ -93,15 +118,18 @@ services:
   ui:
     <<: *python
     depends_on: [api, worker]
-    command: uv run --no-sync python -m streamlit run ui.py --server.headless true --server.address 0.0.0.0
-    ports: ["127.0.0.1:8501:8501"]
+    command: uv run --no-sync python -m streamlit run ui.py --server.headless true --server.address 0.0.0.0 --server.port ${UI_PORT}
+    ports: ["127.0.0.1:${UI_PORT}:${UI_PORT}"]
   airflow:
     image: apache/airflow:2.10.5-python3.12
     depends_on:
       setup: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
     environment:
-      <<: *db
+      <<: [*db, *training]
+      QUALITY_CRON: "${QUALITY_CRON}"
+      AIRFLOW__SCHEDULER__SCHEDULER_HEALTH_CHECK_SERVER_PORT: "${AIRFLOW_HEALTH_PORT}"
+      AIRFLOW__LOGGING__WORKER_LOG_SERVER_PORT: "${AIRFLOW_LOG_PORT}"
       AIRFLOW_HOME: /state
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
@@ -123,14 +151,27 @@ services:
     command: bash -ec "airflow db migrate && exec airflow scheduler"
   prometheus:
     image: prom/prometheus:v3.3.1
+    environment:
+      WORKER_METRICS_PORT: "${WORKER_METRICS_PORT}"
+      SCRAPE_INTERVAL: "${SCRAPE_INTERVAL}"
+      PROMETHEUS_PORT: "${PROMETHEUS_PORT}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        sed -e "s/WORKER_PORT/$$WORKER_METRICS_PORT/g" -e "s/SCRAPE_INTERVAL/$$SCRAPE_INTERVAL/g" /etc/prometheus/prometheus.yml > /tmp/prometheus.yml
+        exec /bin/prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/prometheus --web.listen-address=":$$PROMETHEUS_PORT"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./runtime/prometheus:/prometheus
       - ./runtime/prom-tmp:/tmp
   grafana:
     image: grafana/grafana:11.6.1
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:${GRAFANA_PORT}:${GRAFANA_PORT}"]
     environment:
+      GF_SERVER_HTTP_PORT: "${GRAFANA_PORT}"
+      POSTGRES_PORT: "${POSTGRES_PORT}"
+      POSTGRES_DB: "${POSTGRES_DB}"
+      PROMETHEUS_PORT: "${PROMETHEUS_PORT}"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
