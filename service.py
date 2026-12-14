@@ -21,7 +21,11 @@ app.mount("/metrics", make_asgi_app())
 TOPIC = env["KAFKA_TOPIC"]
 BATCH_LIMIT = int(env["BATCH_LIMIT"])
 decisions = Counter("session_decisions", "Replay results", ["decision"])
-latency = Histogram("inference_seconds", "Model inference time")
+latency = Histogram(
+    "inference_seconds", "Model inference time",
+    buckets=(0.00005, 0.0001, 0.00015, 0.0002, 0.0003, 0.0005, 0.00075,
+             0.001, 0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.5, 1),
+)
 
 
 @lru_cache
@@ -93,6 +97,8 @@ if __name__ == "__main__":
              ADD COLUMN IF NOT EXISTS model_version text NOT NULL DEFAULT 'initial',
              ADD COLUMN IF NOT EXISTS threshold double precision""")
     labels = np.load("artifacts/labels.npy")
+    for decision in ("ALLOW", "BLOCK"):
+        decisions.labels(decision)
     start_http_server(int(env["WORKER_METRICS_PORT"]))
     consumer = KafkaConsumer(TOPIC, bootstrap_servers=f"kafka:{env['KAFKA_PORT']}", group_id=env["KAFKA_GROUP"],
                              enable_auto_commit=False, auto_offset_reset="earliest",

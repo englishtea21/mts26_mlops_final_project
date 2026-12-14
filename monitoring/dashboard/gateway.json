@@ -7,94 +7,748 @@
     "from": "now-24h",
     "to": "now"
   },
+  "tags": [
+    "VPN"
+  ],
+  "links": [
+    {
+      "type": "link",
+      "title": "Inference performance →",
+      "url": "/d/vpn-worker",
+      "icon": "dashboard",
+      "keepTime": false
+    }
+  ],
   "panels": [
     {
-      "title": "Session quality",
       "id": 1,
-      "type": "barchart",
+      "title": "Sessions",
+      "type": "stat",
+      "description": "All replay decisions in the selected range, including repeats.",
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 12,
-        "h": 10
+        "w": 4,
+        "h": 5
       },
       "datasource": {
-        "uid": "traffic",
-        "type": "postgres"
+        "type": "postgres",
+        "uid": "traffic"
       },
       "targets": [
         {
           "refId": "A",
-          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
           "rawQuery": true,
-          "rawSql": "SELECT to_char(bucket,'MM-DD HH24:MI') AS hour, block_rate, fpr, recall FROM hourly WHERE $__timeFilter(bucket) ORDER BY bucket"
+          "rawSql": "SELECT count(*) AS value FROM predictions WHERE $__timeFilter(created)",
+          "format": "table"
         }
-      ]
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      }
     },
     {
-      "title": "Sessions per hour",
       "id": 2,
-      "type": "barchart",
+      "title": "Blocked",
+      "type": "stat",
+      "description": "Includes false positives.",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "traffic"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER (WHERE decision='BLOCK') AS value FROM predictions WHERE $__timeFilter(created)",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF7383"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Block rate",
+      "type": "gauge",
+      "description": "Share of all sessions blocked.",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "traffic"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT avg((decision='BLOCK')::int) AS value FROM predictions WHERE $__timeFilter(created)",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showThresholdMarkers": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#B69BFF"
+          },
+          "noValue": "—",
+          "min": 0,
+          "max": 1,
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "VPN recall",
+      "type": "gauge",
+      "description": "Blocked VPN sessions divided by all VPN sessions.",
       "gridPos": {
         "x": 12,
         "y": 0,
-        "w": 12,
-        "h": 10
+        "w": 4,
+        "h": 5
       },
       "datasource": {
-        "uid": "traffic",
-        "type": "postgres"
+        "type": "postgres",
+        "uid": "traffic"
       },
       "targets": [
         {
           "refId": "A",
-          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
           "rawQuery": true,
-          "rawSql": "SELECT to_char(bucket,'MM-DD HH24:MI') AS hour, requests FROM hourly WHERE $__timeFilter(bucket) ORDER BY bucket"
+          "rawSql": "SELECT avg((decision='BLOCK')::int) FILTER (WHERE vpn) AS value FROM predictions WHERE $__timeFilter(created)",
+          "format": "table"
         }
-      ]
+      ],
+      "options": {
+        "showThresholdMarkers": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#38D4AE"
+          },
+          "noValue": "—",
+          "min": 0,
+          "max": 1,
+          "decimals": 1
+        },
+        "overrides": []
+      }
     },
     {
-      "title": "Decisions per second",
-      "id": 3,
-      "type": "timeseries",
+      "id": 5,
+      "title": "False positive rate",
+      "type": "gauge",
+      "description": "Ordinary sessions that were blocked, divided by all ordinary sessions.",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "traffic"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT avg((decision='BLOCK')::int) FILTER (WHERE NOT vpn) AS value FROM predictions WHERE $__timeFilter(created)",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showThresholdMarkers": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF7383"
+          },
+          "noValue": "—",
+          "min": 0,
+          "max": 1,
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "Near threshold",
+      "type": "gauge",
+      "description": "Within ±0.05 of the threshold saved with that decision. Excludes legacy rows without a threshold.",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "traffic"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT avg((abs(score-threshold)<=0.05)::int) AS value FROM predictions WHERE $__timeFilter(created)",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showThresholdMarkers": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FFB357"
+          },
+          "noValue": "—",
+          "min": 0,
+          "max": 1,
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "VPN scores by decision",
+      "type": "barchart",
+      "description": "Ten bins of width 0.1. The final bin includes 1.0.",
       "gridPos": {
         "x": 0,
-        "y": 10,
-        "w": 12,
-        "h": 10
+        "y": 5,
+        "w": 15,
+        "h": 9
       },
       "datasource": {
-        "uid": "metrics",
-        "type": "prometheus"
+        "type": "postgres",
+        "uid": "traffic"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (decision) (rate(session_decisions_total[1m]))"
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "WITH bins AS (\n SELECT least(floor(score*10)::int,9) bin, decision FROM predictions WHERE $__timeFilter(created)\n)\nSELECT to_char(n/10.0,'FM0.0') || '–' || to_char((n+1)/10.0,'FM0.0') AS \"Lower bound\",\n count(*) FILTER (WHERE decision='ALLOW') AS \"Allowed\",\n count(*) FILTER (WHERE decision='BLOCK') AS \"Blocked\"\nFROM generate_series(0,9) n LEFT JOIN bins ON bin=n GROUP BY n ORDER BY n",
+          "format": "table"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "stacking": "normal",
+        "showValue": "never",
+        "orientation": "vertical",
+        "barRadius": 0.08
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Allowed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#38D4AE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Blocked"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF7383"
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
-      "title": "Inference latency p95 (seconds)",
-      "id": 4,
-      "type": "timeseries",
+      "id": 8,
+      "title": "Outcomes vs. ground truth",
+      "type": "piechart",
+      "description": "",
       "gridPos": {
-        "x": 12,
-        "y": 10,
-        "w": 12,
-        "h": 10
+        "x": 15,
+        "y": 5,
+        "w": 9,
+        "h": 9
       },
       "datasource": {
-        "uid": "metrics",
-        "type": "prometheus"
+        "type": "postgres",
+        "uid": "traffic"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95,rate(inference_seconds_bucket[1m]))"
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT\n count(*) FILTER (WHERE NOT vpn AND decision='ALLOW') AS \"Correct allow\",\n count(*) FILTER (WHERE vpn AND decision='BLOCK') AS \"VPN caught\",\n count(*) FILTER (WHERE NOT vpn AND decision='BLOCK') AS \"False block\",\n count(*) FILTER (WHERE vpn AND decision='ALLOW') AS \"Missed VPN\"  FROM predictions WHERE $__timeFilter(created)",
+          "format": "table"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "pieType": "donut",
+        "displayLabels": [
+          "percent"
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Correct allow"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VPN caught"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#38D4AE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "False block"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF7383"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Missed VPN"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FFB357"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "title": "Hourly quality · Airflow",
+      "type": "barchart",
+      "description": "Refreshed on the Airflow schedule. Missing classes produce gaps.",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 14,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "traffic"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(bucket AT TIME ZONE 'UTC','MM-DD HH24:MI') AS \"UTC\", block_rate::float AS \"Block rate\", recall::float AS \"Recall\", fpr::float AS \"False positive rate\" FROM hourly WHERE $__timeFilter(bucket) ORDER BY bucket",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—",
+          "min": 0,
+          "max": 1,
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Block rate"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B69BFF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Recall"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#38D4AE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "False positive rate"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF7383"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "title": "Sessions per hour · Airflow",
+      "type": "barchart",
+      "description": "",
+      "gridPos": {
+        "x": 14,
+        "y": 14,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "traffic"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(bucket AT TIME ZONE 'UTC','MM-DD HH24:MI') AS \"UTC\", requests AS \"Sessions\" FROM hourly WHERE $__timeFilter(bucket) ORDER BY bucket",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "showValue": "auto",
+        "barWidth": 0.6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "title": "Model versions · replay performance",
+      "type": "table",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "traffic"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT model_version AS \"Version\", round(threshold::numeric,4) AS \"Threshold\", count(*) AS \"Sessions\",\n count(*) FILTER (WHERE decision='BLOCK') AS \"Blocked\",\n count(*) FILTER (WHERE NOT vpn AND decision='BLOCK') AS \"False blocks\",\n count(*) FILTER (WHERE vpn AND decision='ALLOW') AS \"Missed VPN\",\n round(100*avg((decision='BLOCK')::int) FILTER (WHERE vpn),1) AS \"Recall %\",\n round(100*avg((decision='BLOCK')::int) FILTER (WHERE NOT vpn),1) AS \"FPR %\"  FROM predictions WHERE $__timeFilter(created) GROUP BY model_version,threshold ORDER BY max(created) DESC LIMIT 50",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 345
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Threshold"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

@@ -44,7 +44,7 @@ Use distinct published ports and separate Kafka listener ports. Set database and
 
 1. Open [Streamlit](http://localhost:8501) and replay a batch. Filter recent decisions or inspect one held-out row by index.
 2. Inspect [Swagger](http://localhost:8000/docs). POST /predict?index=0 returns a request ID. Poll GET /predictions/{id} for the score and decision.
-3. Open [Grafana](http://localhost:3000) for inference latency and decision rates. Allow one five-minute Airflow cycle after replay for the hourly charts.
+3. Open [Grafana](http://localhost:3000) to inspect replay decisions. Follow the **Inference performance** link at the top to check the worker. Allow one five-minute Airflow cycle after replay for the hourly charts.
 4. Run `uv run --no-project --env-file .env --python 3.12 smoke.py` from the project root to submit up to 50 more sessions and validate persisted results.
 
 ## Python environment
@@ -62,7 +62,12 @@ Compose shares a separate Linux environment under `runtime/uv/venv` across the A
 
 Run `docker compose exec worker uv run --no-sync python -m unittest` to repeat the tests. The worker logs each persisted decision, request ID, model version, score and threshold to `artifacts/decisions.log` with three rotated backups. Use `docker compose logs -f worker` to follow live traffic.
 
-The Grafana dashboard shows decision throughput, inference p95 latency and hourly quality. False positive rate is the share of ordinary sessions blocked. Recall is the share of VPN sessions blocked. Missing classes leave the corresponding rate undefined.
+### Grafana dashboards
+
+- [VPN gateway](http://localhost:3000/d/gateway/vpn-gateway) compares decisions with recorded labels over the selected time range. The score histogram groups sessions into bins of width 0.1. **Near threshold** counts scores within 0.05 of the threshold in effect for each decision. The table separates model versions and thresholds.
+- [Inference performance](http://localhost:3000/d/vpn-worker/inference-performance) shows worker availability, throughput by decision, latency percentiles, a latency heatmap, CPU and resident memory. Replay several batches while watching this dashboard. Latency covers scoring only. Percentiles are histogram estimates. The latency cards retain the last measured values during idle periods.
+
+The overview reads decisions directly from PostgreSQL. The two hourly panels read the Airflow materialized view and can lag behind the totals. Recall is the fraction of VPN sessions blocked. False positive rate is the fraction of ordinary sessions blocked. Rates are undefined when the corresponding class is absent.
 
 ## Architecture
 
