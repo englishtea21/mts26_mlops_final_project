@@ -36,13 +36,14 @@ Copy `.env.example` only once. Edit `.env` in the project root, then run `docker
 | `KAFKA_PORT`, `KAFKA_CONTROLLER_PORT`, `KAFKA_TOPIC`, `KAFKA_GROUP` | Broker, controller and replay stream |
 | `PROMETHEUS_PORT`, `WORKER_METRICS_PORT`, `SCRAPE_INTERVAL` | Private metrics endpoints and scrape frequency |
 | `AIRFLOW_HEALTH_PORT`, `AIRFLOW_LOG_PORT`, `QUALITY_CRON` | Scheduler health, task logs and ETL schedule |
+| `REPLAY_MEAN_SECONDS` | Default mean interval in the Streamlit replay controls |
 | `MODEL_*`, `EARLY_STOPPING_ROUNDS` | Next training run, including manual retraining |
 
 Use distinct published ports and separate Kafka listener ports. Set database and user names before initializing PostgreSQL. Changing these variables does not rename existing databases or roles. Keep the limits, timeouts and refresh intervals positive.
 
 ## Demo
 
-1. Open [Streamlit](http://localhost:8501) and replay a batch. Filter recent decisions or inspect one held-out row by index.
+1. Open [Streamlit](http://localhost:8501), set **Batch size** and **Mean interval (seconds)**, then click **Replay sample**. Try 120 sessions at 1 second each and watch **Replay progress** in Grafana. The chart counts all decisions within its rolling five-minute window. The UI submits one request immediately, then samples normal intervals with a standard deviation of 10% of the mean. Slow API calls can extend the interval. Zero disables the wait. **Stop replay** cancels future requests. The API's batch endpoint remains immediate. Filter recent decisions or inspect one held-out row by index.
 2. Inspect [Swagger](http://localhost:8000/docs). POST /predict?index=0 returns a request ID. Poll GET /predictions/{id} for the score and decision.
 3. Open [Grafana](http://localhost:3000) to inspect replay decisions. Follow the **Inference performance** link at the top to check the worker. Allow one five-minute Airflow cycle after replay for the hourly charts.
 4. Run `uv run --no-project --env-file .env --python 3.12 smoke.py` from the project root to submit up to 50 more sessions and validate persisted results.

@@ -524,13 +524,84 @@
       }
     },
     {
+      "id": 12,
+      "title": "Replay progress · last 5 minutes",
+      "description": "Running totals within the displayed time window, grouped by second. Counts include all UI and API submissions.",
+      "type": "timeseries",
+      "timeFrom": "5m",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "traffic"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('second', created) AS \"time\",\n sum(count(*)) OVER (ORDER BY date_trunc('second', created))::bigint AS \"Sessions\",\n sum(count(*) FILTER (WHERE decision='BLOCK')) OVER (ORDER BY date_trunc('second', created))::bigint AS \"Blocked\"\nFROM predictions WHERE $__timeFilter(created) GROUP BY 1 ORDER BY 1",
+          "datasource": {
+            "type": "postgres",
+            "uid": "traffic"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 14
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Blocked"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF7383"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
       "id": 9,
       "title": "Hourly quality · Airflow",
       "type": "barchart",
       "description": "Refreshed on the Airflow schedule. Missing classes produce gaps.",
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 22,
         "w": 14,
         "h": 8
       },
@@ -629,7 +700,7 @@
       "description": "",
       "gridPos": {
         "x": 14,
-        "y": 14,
+        "y": 22,
         "w": 10,
         "h": 8
       },
@@ -681,7 +752,7 @@
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 30,
         "w": 24,
         "h": 6
       },
