@@ -1,5 +1,7 @@
 # VPN session review
 
+[One-page project overview (PDF)](output/pdf/one-pager.pdf) · [Editable source](output/pdf/one_pager.py)
+
 ## Business value
 
 A network operator with a no-VPN policy can replay labeled connections, estimate how often the policy misses VPN traffic and measure how many legitimate sessions would be disrupted. Each decision applies to one recorded flow. The demo never captures packets or changes routing.
